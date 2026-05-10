@@ -23,7 +23,7 @@ if not errorlevel 1 (
 git commit -m "%COMMIT_MSG%"
 if errorlevel 1 goto :error
 
-git push -u origin main
+git push -u origin HEAD
 if errorlevel 1 goto :error
 
 goto :end
