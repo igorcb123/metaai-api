@@ -643,8 +643,10 @@ class MetaAI:
         }
 
         def _build_payload(doc_id: str) -> Dict[str, Any]:
+            friendly_name = os.getenv("META_AI_CHAT_FRIENDLY_NAME", "useKadabraSendMessageMutation")
             return {
                 "doc_id": doc_id,
+                "fb_api_req_friendly_name": friendly_name,
                 "variables": {
                     "conversationId": conversation_id,
                     "content": message,
@@ -664,16 +666,20 @@ class MetaAI:
                     "attachments": None,
                     "attachmentsV2": attachments_v2 if attachments_v2 else None,
                     "mentions": None,
-                    "rewriteOptions": None,
-                    "imagineOperationRequest": None,
                 },
             }
 
         def _post_chat_request(doc_id: str) -> requests.Response:
+            payload = _build_payload(doc_id)
+            logging.info(
+                "Sending chat request doc_id=%s friendly_name=%s",
+                doc_id,
+                payload.get("fb_api_req_friendly_name"),
+            )
             response_obj = self.session.post(
                 "https://www.meta.ai/api/graphql",
                 headers=headers,
-                json=_build_payload(doc_id),
+                json=payload,
                 stream=True,
                 timeout=(10, 120),
             )
@@ -722,6 +728,12 @@ class MetaAI:
             if not errors:
                 return "Unknown GraphQL error"
             first = errors[0]
+            for err in errors:
+                logging.error(
+                    "Chat GraphQL error (%s): %s",
+                    err.get("code", "UNKNOWN"),
+                    err.get("message", "Unknown GraphQL error"),
+                )
             return f"GraphQL error ({first.get('code', 'UNKNOWN')}): {first.get('message', 'Unknown GraphQL error')}"
 
         logged_unified_doc_id_warning = False

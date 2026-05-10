@@ -48,6 +48,14 @@ class GenerationAPI:
         "POLL_MEDIA": ("META_AI_DOC_ID_POLL_MEDIA",),
     }
     DEFAULT_TIMEOUT = 60  # seconds - increased for image generation which can take time
+    FRIENDLY_NAMES = {
+        "TEXT_TO_IMAGE": "useKadabraSendMessageMutation",
+        "TEXT_TO_VIDEO": "useKadabraSendMessageMutation",
+        "EXTEND_VIDEO": "useKadabraSendMessageMutation",
+        "FETCH_CONVERSATION": "KadabraPromptRootQuery",
+        "FETCH_MEDIA": "KadabraPromptRootQuery",
+        "POLL_MEDIA": "KadabraPromptRootQuery",
+    }
     
     def __init__(self, session: Optional[requests.Session] = None, cookies: Optional[Dict] = None):
         """
@@ -58,6 +66,12 @@ class GenerationAPI:
             cookies: Optional cookies dictionary
         """
         self.session = session or requests.Session()
+        if not cookies:
+            raw_cookie_header = os.getenv("META_AI_COOKIE_HEADER", "").strip()
+            if raw_cookie_header:
+                parsed = self._parse_cookie_header(raw_cookie_header)
+                if parsed:
+                    cookies = parsed
         if cookies:
             self.session.cookies.update(cookies)
         
@@ -121,6 +135,20 @@ class GenerationAPI:
             "path": error.get("path") if isinstance(error.get("path"), list) else [],
             "extensions": extensions,
         }
+
+    def _parse_cookie_header(self, raw_cookie: str) -> Dict[str, str]:
+        cookies: Dict[str, str] = {}
+        for part in raw_cookie.split(";"):
+            entry = part.strip()
+            if not entry or "=" not in entry:
+                continue
+            name, value = entry.split("=", 1)
+            cookies[name.strip()] = value.strip()
+        return cookies
+
+    def _friendly_name(self, key: str) -> str:
+        env_key = f"META_AI_FRIENDLY_NAME_{key}"
+        return os.getenv(env_key, self.FRIENDLY_NAMES[key])
 
     def _extract_graphql_errors(self, event_data: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Extract GraphQL errors from a single event payload."""
@@ -343,6 +371,10 @@ class GenerationAPI:
             "userEventId": None,
             "requestedToolCall": None,
         }
+
+        variables.pop("rewriteOptions", None)
+        variables.pop("spaceId", None)
+        variables.pop("artifactVersions", None)
         
         return variables
 
@@ -417,6 +449,7 @@ class GenerationAPI:
         
         payload = {
             "doc_id": self._doc_id("TEXT_TO_IMAGE"),
+            "fb_api_req_friendly_name": self._friendly_name("TEXT_TO_IMAGE"),
             "variables": variables
         }
         
@@ -442,6 +475,7 @@ class GenerationAPI:
         }
         
         self.logger.debug(f"Image gen request - Endpoint: {self.ENDPOINT}, Sessions cookies: {list(self.session.cookies.keys())}")
+        self.logger.info("Image generation request doc_id=%s friendly_name=%s", payload["doc_id"], payload["fb_api_req_friendly_name"])
         
         # Use tuple timeout (connect, read) for better control
         timeout = (10, self.DEFAULT_TIMEOUT)  # 10s to connect, DEFAULT_TIMEOUT to read
@@ -538,8 +572,10 @@ class GenerationAPI:
         
         payload = {
             "doc_id": self._doc_id("TEXT_TO_VIDEO"),
+            "fb_api_req_friendly_name": self._friendly_name("TEXT_TO_VIDEO"),
             "variables": variables
         }
+        self.logger.info("Video generation request doc_id=%s friendly_name=%s", payload["doc_id"], payload["fb_api_req_friendly_name"])
         
         conversation_id = variables["conversationId"]
         headers = {

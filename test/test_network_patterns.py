@@ -562,6 +562,7 @@ class TestMetaAIChatPromptParsing:
         second_payload = ai.session.post.call_args_list[1].kwargs["json"]
         assert first_payload["doc_id"] == "doc-primary"
         assert second_payload["doc_id"] == "doc-alt"
+        assert "rewriteOptions" not in first_payload["variables"]
 
     @patch.dict("os.environ", {"META_AI_CHAT_DOC_ID": "doc-primary", "META_AI_CHAT_DOC_ID_ALT": "doc-alt"}, clear=False)
     def test_prompt_parses_plain_json_chat_message_shape(self):
@@ -606,6 +607,7 @@ class TestMetaAIChatPromptParsing:
         second_payload = ai.session.post.call_args_list[1].kwargs["json"]
         assert first_payload["doc_id"] == "ac0bad4b9787a393e160fb39f43404c1"
         assert second_payload["doc_id"] == "2f707e4a86f4b01adba97e1376cbdc14"
+        assert "rewriteOptions" not in first_payload["variables"]
 
     @patch.dict("os.environ", {"META_AI_CHAT_DOC_ID": "doc-primary", "META_AI_CHAT_DOC_ID_ALT": "doc-alt"}, clear=False)
     def test_prompt_surfaces_graphql_validation_errors(self):
@@ -754,9 +756,14 @@ class TestClientAnimateRequest:
         assert call_kwargs["params"]["fb_dtsg"] == "test_dtsg"
         assert call_kwargs["params"]["lsd"] == "test_lsd"
 
+    @patch.dict('os.environ', {
+        'META_AI_FB_DTSG': 'env_dtsg',
+        'META_AI_LSD': 'env_lsd',
+        'META_AI_JAZOEST': 'env_jazoest',
+    }, clear=False)
     @patch('requests.post')
-    def test_send_animate_request_with_fallback_tokens(self, mock_post):
-        """Test fallback to default tokens if not provided."""
+    def test_send_animate_request_with_env_tokens(self, mock_post):
+        """Test fallback to environment tokens if not provided."""
         from metaai_api.client import send_animate_request
         
         mock_response = Mock()
@@ -766,10 +773,18 @@ class TestClientAnimateRequest:
         cookie_header = "datr=test; abra_sess=test"
         result = send_animate_request(cookie_header, "test prompt")
         
-        # Should use default tokens
+        # Should use env tokens
         call_kwargs = mock_post.call_args[1]
-        assert call_kwargs["params"]["fb_dtsg"] is not None
-        assert call_kwargs["params"]["lsd"] is not None
+        assert call_kwargs["params"]["fb_dtsg"] == "env_dtsg"
+        assert call_kwargs["params"]["lsd"] == "env_lsd"
+
+    def test_send_animate_request_missing_tokens_raises(self):
+        """Request should fail fast when required dynamic tokens are missing."""
+        from metaai_api.client import send_animate_request
+
+        with patch.dict('os.environ', {}, clear=True):
+            with pytest.raises(ValueError):
+                send_animate_request("datr=test; abra_sess=test", "test prompt")
 
 
 # ============================================================================

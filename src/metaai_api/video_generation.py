@@ -375,7 +375,6 @@ class VideoGenerator:
             "agentSettings": None,
             "conversationStarterId": None,
             "promptType": None,
-            "artifactRewriteOptions": None,
             "imagineOperationRequest": None,
             "imagineClientOptions": {"orientation": str(orientation).upper() if orientation else "VERTICAL"},
             "sparkSnapshotId": None,

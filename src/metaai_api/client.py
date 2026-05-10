@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from typing import Dict, List, Optional
 
 import requests
@@ -20,7 +21,7 @@ def _parse_cookie_header(raw_cookie: str) -> Dict[str, str]:
 
 
 def send_animate_request(
-    user_cookie_header: str, 
+    user_cookie_header: Optional[str], 
     prompt: str,
     fb_dtsg: Optional[str] = None,
     lsd: Optional[str] = None,
@@ -39,14 +40,24 @@ def send_animate_request(
     Returns:
         Response JSON from Meta AI API
     """
+    user_cookie_header = (user_cookie_header or os.getenv("META_AI_COOKIE_HEADER", "")).strip()
+    if not user_cookie_header:
+        raise ValueError("Missing cookie header. Provide user_cookie_header or set META_AI_COOKIE_HEADER")
+
     cookies = _parse_cookie_header(user_cookie_header)
+
+    # Use provided tokens or env values (no hardcoded placeholders)
+    fb_dtsg = fb_dtsg or os.getenv("META_AI_FB_DTSG")
+    lsd = lsd or os.getenv("META_AI_LSD")
+    jazoest = jazoest or os.getenv("META_AI_JAZOEST")
+
+    if not fb_dtsg or not lsd or not jazoest:
+        raise ValueError(
+            "Missing required tokens. Provide fb_dtsg/lsd/jazoest args or set "
+            "META_AI_FB_DTSG, META_AI_LSD and META_AI_JAZOEST"
+        )
     
-    # Use provided tokens or fallback to placeholders
-    fb_dtsg = fb_dtsg or "NAfs8i5CfuTxSgY049krPWfh6MLk1zW--f6qnzvqgeEaPvOWcpH_esA:2:1763623145"
-    lsd = lsd or "MMUBfnMuJ_zHq68M_QsA9p"
-    jazoest = jazoest or "25561"
-    
-    logger.info(f"Sending animate request with prompt: {prompt[:50]}...")
+    logger.info("Sending animate request doc_id=%s friendly_name=%s", "26069859009269605", "useKadabraSendMessageMutation")
 
     headers = {
         "accept": "*/*",
@@ -120,6 +131,20 @@ def send_animate_request(
             data=data,
         )
         response.raise_for_status()
+        try:
+            payload = response.json()
+            errors = payload.get("errors") if isinstance(payload, dict) else None
+            if isinstance(errors, list) and errors:
+                for err in errors:
+                    if isinstance(err, dict):
+                        extensions = err.get("extensions") if isinstance(err.get("extensions"), dict) else {}
+                        logger.error(
+                            "GraphQL error (%s): %s",
+                            extensions.get("code") or err.get("type") or "UNKNOWN",
+                            err.get("message") or "Unknown GraphQL error",
+                        )
+        except ValueError:
+            pass
         logger.info("Animate request sent successfully")
         return response.json()
     except requests.exceptions.RequestException as e:
@@ -171,4 +196,3 @@ def extract_video_urls_from_fetch_response(fetch_response: Dict) -> List[str]:
             seen.add(u)
             unique_urls.append(u)
     return unique_urls
-
